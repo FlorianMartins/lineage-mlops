@@ -18,6 +18,16 @@ from pathlib import Path
 
 PIN = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s;\\]+)")
 
+# Advisories accepted for now, each with its reason. An entry is removed as soon as a fixed
+# release exists: the list is for "nothing to upgrade to", never for "not today".
+ACCEPTED = {
+    # Pillow, ImageMath integer division/modulo can raise a hardware exception (a crash, on
+    # an expression the caller writes). No fixed release as of 2026-12-28 (13.0.0 is the
+    # last affected and the latest); Pillow is only pulled in by matplotlib, for MLflow's
+    # plots, and this project never calls ImageMath.
+    "GHSA-rr9w-vmjp-9cg9": "pillow: no fixed release yet (checked 2026-12-28)",
+}
+
 
 def main() -> int:
     """Audit the lock file given as the first argument."""
@@ -32,6 +42,8 @@ def main() -> int:
         handle.write("\n".join(pins) + "\n")
         flat = handle.name
     print(f"auditing {len(pins)} pinned packages from {lock}")
+    for advisory, reason in ACCEPTED.items():
+        print(f"accepted advisory {advisory}: {reason}")
     return subprocess.call(
         [
             "pip-audit",
@@ -40,6 +52,7 @@ def main() -> int:
             "off",
             "--disable-pip",
             "--no-deps",
+            *(arg for advisory in ACCEPTED for arg in ("--ignore-vuln", advisory)),
             "-r",
             flat,
         ]
